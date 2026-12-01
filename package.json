@@ -1,0 +1,13 @@
+{
+  "name": "warehouse-system",
+  "version": "0.1.0",
+  "description": "Система складського обліку (курсова робота, варіант 2) — клікабельний макет інтерфейсу",
+  "type": "module",
+  "scripts": {
+    "mockup": "node tools/mockup-server.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "MIT"
+}
