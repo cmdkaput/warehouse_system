@@ -1,13 +1,29 @@
 {
   "name": "warehouse-system",
-  "version": "0.1.0",
-  "description": "Система складського обліку (курсова робота, варіант 2) — клікабельний макет інтерфейсу",
+  "version": "1.0.0",
+  "description": "Система складського обліку (курсова робота, варіант 2): REST API + веб-інтерфейс + SQLite, GoF-патерни",
   "type": "module",
+  "main": "src/server.js",
   "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "seed": "node --disable-warning=ExperimentalWarning src/db/seed.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"tests/**/*.test.js\"",
+    "diagrams": "node tools/render-diagrams.mjs",
+    "screenshots": "node tools/take-screenshots.mjs",
+    "report": "node tools/build-report.mjs",
     "mockup": "node tools/mockup-server.mjs"
   },
   "engines": {
     "node": ">=22.13"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "docx": "^9.16.2",
+    "mermaid": "^12.4.1",
+    "puppeteer-core": "^26.1.0"
+  }
 }
