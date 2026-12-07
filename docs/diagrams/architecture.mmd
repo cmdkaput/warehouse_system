@@ -1,0 +1,51 @@
+flowchart TB
+  subgraph P["Презентаційний шар — браузер (SPA, vanilla JS)"]
+    direction LR
+    V1["Views: дашборд, товари,<br/>документи, довідники"]
+    V2["Views: звіти,<br/>сповіщення, адмін-панель"]
+    AC["ApiClient (fetch + токен)"]
+    ES["EventSource (SSE)"]
+  end
+  subgraph A["REST API — Express 5"]
+    direction LR
+    MW["Middleware-ланцюжок:<br/>authenticate → requirePermission (RBAC) → errorHandler"]
+    R["Контролери /api/*<br/>(GRASP Controller)"]
+  end
+  subgraph S["Прикладний шар (сервіси)"]
+    direction LR
+    F["WarehouseFacade<br/>«Facade»"]
+    PS["ProductService<br/>PartnerService<br/>CategoryService"]
+    RS["ReportService"]
+    AS["AuthService"]
+    NS["NotificationService"]
+  end
+  subgraph D["Доменний шар (GoF-патерни)"]
+    direction LR
+    OF["OperationFactory<br/>«Factory Method»"]
+    SO["StockOperation + підкласи<br/>«Command / Template Method»"]
+    VH["ValidationHandler<br/>«Chain of Responsibility»"]
+    EB["EventBus + Observers<br/>«Observer / Singleton»"]
+    VS["ValuationStrategy<br/>«Strategy»"]
+    DB2["DocumentRenderer + Builder<br/>«Template Method / Builder»"]
+  end
+  subgraph I["Інфраструктура"]
+    direction LR
+    REP["Репозиторії<br/>(BaseRepository)"]
+    DBS["Database «Singleton»<br/>node:sqlite"]
+    FILE[("SQLite<br/>data/warehouse.db")]
+  end
+
+  V1 & V2 --> AC
+  AC -- "HTTP JSON (REST)" --> MW
+  ES -. "text/event-stream" .- R
+  MW --> R
+  R --> F & PS & RS & AS & NS
+  F --> OF --> SO --> VH
+  F --> DB2
+  F --> EB
+  RS --> VS
+  SO --> REP
+  PS & NS & AS --> REP
+  REP --> DBS --> FILE
+  RS --> DBS
+  EB --> NS

@@ -1,0 +1,42 @@
+sequenceDiagram
+  autonumber
+  actor K as Комірник
+  participant UI as Браузер (SPA)
+  participant API as REST API<br/>(middleware + контролер)
+  participant F as WarehouseFacade<br/>«Facade»
+  participant DB as Database<br/>«Singleton»
+  participant OF as OperationFactory<br/>«Factory Method»
+  participant OP as ShipmentOperation<br/>«Command / Template Method»
+  participant CH as ValidationHandler<br/>«Chain of Responsibility»
+  participant BUS as EventBus<br/>«Observer»
+  participant LS as LowStockObserver
+  participant SSE as SseBroadcastObserver
+
+  K->>UI: заповнює видаткову накладну
+  UI->>API: POST /api/documents {type: SHIPMENT, lines}
+  API->>API: authenticate → requireRole(storekeeper)
+  API->>F: postDocument(SHIPMENT, payload, user)
+  F->>DB: transaction(BEGIN)
+  F->>OF: create(SHIPMENT)
+  OF-->>F: new ShipmentOperation
+  F->>OP: execute()
+  OP->>CH: Date → Lines → Qty → ProductsExist → Counterparty → SufficientStock
+  alt правило порушено
+    CH-->>OP: ValidationError
+    OP-->>F: throw
+    F->>DB: ROLLBACK
+    F-->>API: 400 «Недостатньо товару…»
+  else перевірки пройдено
+    OP->>DB: INSERT documents, UPDATE products.quantity, INSERT movements
+    OP-->>F: {document, events[]}
+    F->>DB: COMMIT
+    F->>BUS: publish(stock.changed), publish(document.posted)
+    BUS->>LS: update(stock.changed)
+    LS->>LS: залишок < мінімуму?
+    LS->>BUS: NotificationService.create → publish(notification.created)
+    BUS->>SSE: update(notification.created)
+    SSE-->>UI: event: notification.created (SSE)
+    F-->>API: документ з рядками
+    API-->>UI: 201 Created
+    UI-->>K: «ВН-2026-0192 проведено» + 🔔 сповіщення
+  end

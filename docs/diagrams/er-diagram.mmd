@@ -1,0 +1,108 @@
+erDiagram
+  CATEGORIES ||--o{ PRODUCTS : "класифікує (за назвою)"
+  SUPPLIERS ||--o{ PRODUCTS : "постачає"
+  SUPPLIERS ||--o{ DOCUMENTS : "прибуткові накладні"
+  COUNTERPARTIES ||--o{ DOCUMENTS : "видаткові накладні"
+  DOCUMENTS ||--|{ MOVEMENTS : "рядки документа"
+  PRODUCTS ||--o{ MOVEMENTS : "рух товару"
+  PRODUCTS ||--o{ NOTIFICATIONS : "сповіщення"
+  USERS ||--o{ DOCUMENTS : "створює / скасовує"
+  USERS ||--o{ SESSIONS : "сесії"
+  USERS ||--o{ AUDIT_LOG : "дії"
+
+  CATEGORIES {
+    int id PK
+    text name UK "назва"
+    int is_system "1 = «Інше»"
+    int sort_order
+  }
+
+  PRODUCTS {
+    int id PK
+    text sku UK "артикул"
+    text name
+    text category
+    text unit
+    real purchase_price
+    real sale_price
+    real quantity "поточний залишок"
+    real min_stock "мінімальний запас"
+    int supplier_id FK
+    int active
+  }
+  SUPPLIERS {
+    int id PK
+    text name
+    text edrpou
+    text contact_person
+    text phone
+    text email
+    text address
+  }
+  COUNTERPARTIES {
+    int id PK
+    text name
+    text kind "customer|partner|internal"
+    text edrpou
+    text phone
+    text email
+    text address
+  }
+  DOCUMENTS {
+    int id PK
+    text number UK "ПН/ВН/АС-РРРР-NNNN"
+    text type "RECEIPT|SHIPMENT|WRITE_OFF"
+    text doc_date
+    int supplier_id FK
+    int counterparty_id FK
+    text reason
+    text status "POSTED|CANCELLED"
+    real total
+    int created_by FK
+    int cancelled_by FK
+  }
+  MOVEMENTS {
+    int id PK
+    int document_id FK
+    int product_id FK
+    text type
+    int direction "+1 / -1"
+    real quantity
+    real price
+    text movement_date
+    real balance_after
+    int cancelled
+  }
+  NOTIFICATIONS {
+    int id PK
+    text type "LOW_STOCK|OUT_OF_STOCK"
+    text severity
+    int product_id FK
+    text message
+    int is_read
+    int resolved
+  }
+  USERS {
+    int id PK
+    text username UK
+    text password_hash "scrypt"
+    text full_name
+    text role "admin|storekeeper|manager"
+    int active
+  }
+  SESSIONS {
+    text token PK
+    int user_id FK
+    text expires_at
+  }
+  AUDIT_LOG {
+    int id PK
+    int user_id FK
+    text action
+    text details
+    text created_at
+  }
+  SETTINGS {
+    text key PK
+    text value
+  }

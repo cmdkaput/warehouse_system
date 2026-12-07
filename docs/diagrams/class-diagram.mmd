@@ -1,0 +1,325 @@
+---
+config:
+  class:
+    hideEmptyMembersBox: true
+---
+classDiagram
+direction TB
+
+%% ===================== Singleton =====================
+class AppConfig {
+  <<Singleton>>
+  -instance$ AppConfig
+  +port number
+  +dbFile string
+  +sessionTtlHours number
+  +getInstance()$ AppConfig
+}
+class Database {
+  <<Singleton>>
+  -instance$ Database
+  +getInstance()$ Database
+  +all(sql, params) rows
+  +get(sql, params) row
+  +run(sql, params) result
+  +transaction(fn) any
+  +migrate()
+}
+
+%% ===================== Facade =====================
+class WarehouseFacade {
+  <<Facade>>
+  +postDocument(type, payload, user) Document
+  +cancelDocument(id, user) Document
+  +registerProduct(data, user) Product
+  +getDocument(id) Document
+  +printDocument(id) string
+  -commit(fn)
+}
+
+%% ===================== Factory Method =====================
+class OperationFactory {
+  <<Factory Method>>
+  -registry$ Map
+  +register(type, cls)$
+  +create(type, payload, user) StockOperation
+  +forDocument(document, user) StockOperation
+}
+
+%% ===================== Command + Template Method =====================
+class StockOperation {
+  <<abstract · Command · Template Method>>
+  #deps
+  #payload
+  +execute() Result
+  +undo(document) Result
+  +buildValidationChain() ValidationHandler
+  #type()* string
+  #direction()* int
+  #docPrefix()* string
+  #unitPrice(line, product)* number
+  #extraValidators() ValidationHandler[]
+  #documentFields() object
+  #afterLine(product, line)
+}
+class ReceiptOperation {
+  <<ConcreteCommand>>
+  +direction() = +1
+  +docPrefix() = ПН
+}
+class ShipmentOperation {
+  <<ConcreteCommand>>
+  +direction() = -1
+  +docPrefix() = ВН
+}
+class WriteOffOperation {
+  <<ConcreteCommand>>
+  +direction() = -1
+  +docPrefix() = АС
+}
+
+%% ===================== Chain of Responsibility =====================
+class ValidationHandler {
+  <<abstract · Chain of Responsibility>>
+  -next ValidationHandler
+  +setNext(handler) ValidationHandler
+  +handle(ctx) bool
+  #check(ctx)*
+  +chain(handlers)$ ValidationHandler
+}
+class DocumentDateHandler
+class LinesPresentHandler
+class QuantityAndPriceHandler
+class ProductsExistHandler
+class SupplierRequiredHandler
+class CounterpartyRequiredHandler
+class ReasonRequiredHandler
+class SufficientStockHandler
+
+%% ===================== Observer =====================
+class EventBus {
+  <<Subject · Singleton>>
+  -observers Map
+  +getInstance()$ EventBus
+  +subscribe(event, observer)
+  +unsubscribe(event, observer)
+  +publish(event, payload)
+}
+class Observer {
+  <<abstract · Observer>>
+  +update(event)*
+}
+class LowStockObserver {
+  +update(event)
+}
+class AuditLogObserver {
+  +update(event)
+}
+class SseBroadcastObserver {
+  -clients Set
+  +addClient(res)
+  +update(event)
+}
+
+%% ===================== Strategy =====================
+class ValuationContext {
+  <<Context>>
+  -strategy ValuationStrategy
+  +setStrategy(code)
+  +evaluate(rows, ctx) rows
+  +list()$
+}
+class ValuationStrategy {
+  <<abstract · Strategy>>
+  +code()* string
+  +title()* string
+  +unitValue(product, ctx)* number
+}
+class PurchasePriceStrategy
+class SalePriceStrategy
+class WeightedAverageStrategy
+
+%% ===================== Builder + Template Method (документи) =====================
+class DocumentRenderer {
+  <<abstract · Template Method>>
+  +render(document, lines, settings) PrintableDocument
+  #title()* string
+  #addParties(builder, doc, settings)*
+  #signatures()* string[]
+}
+class ReceiptInvoiceRenderer
+class ShipmentInvoiceRenderer
+class WriteOffActRenderer
+class PrintableDocumentBuilder {
+  <<Builder>>
+  +setOrganization(org, wh) Builder
+  +setHeader(title, number, date) Builder
+  +addParty(role, value) Builder
+  +addLine(line) Builder
+  +addSignature(role) Builder
+  +build() PrintableDocument
+}
+class PrintableDocument {
+  <<Product>>
+  +total number
+  +totalInWords string
+  +toHtml() string
+}
+
+%% ===================== Сервіси і репозиторії =====================
+class ProductService {
+  +list(filters)
+  +create(data, user)
+  +update(id, data, user)
+  +remove(id, user)
+}
+class PartnerService {
+  +list() / create() / update() / remove()
+}
+class CategoryService {
+  +list()
+  +resolve(name) string
+  +create(data, user)
+  +rename(id, data, user)
+  +remove(id, user)
+}
+class Permissions {
+  <<module RBAC>>
+  +PERMISSIONS: Map~permission, roles~
+  +can(role, permission) bool
+  +permissionsOf(role) string[]
+}
+class ReportService {
+  +stockOnDate(date, filters)
+  +dynamics(from, to, groupBy)
+  +valuation(date, strategy)
+  +dashboard()
+}
+class NotificationService {
+  +create(notification)
+  +resolve(productId, types)
+  +list() / markRead()
+}
+class AuthService {
+  +login(username, password)
+  +authenticate(token) User
+  +createUser() / updateUser()
+}
+class BaseRepository {
+  <<abstract>>
+  #db Database
+  +findById(id)
+  +insert(data)
+  +update(id, data)
+  +delete(id)
+}
+class ProductRepository
+class DocumentRepository
+class MovementRepository
+class NotificationRepository
+
+%% ===================== Зв'язки =====================
+WarehouseFacade --> OperationFactory : створює команди
+WarehouseFacade --> Database : transaction()
+WarehouseFacade --> EventBus : publish()
+WarehouseFacade --> ProductService
+WarehouseFacade ..> DocumentRenderer : друк
+Database ..> AppConfig
+
+OperationFactory ..> StockOperation : «create»
+StockOperation <|-- ReceiptOperation
+StockOperation <|-- ShipmentOperation
+StockOperation <|-- WriteOffOperation
+StockOperation ..> ValidationHandler : будує ланцюжок
+StockOperation --> ProductRepository
+StockOperation --> DocumentRepository
+StockOperation --> MovementRepository
+
+ValidationHandler --> ValidationHandler : next
+ValidationHandler <|-- DocumentDateHandler
+ValidationHandler <|-- LinesPresentHandler
+ValidationHandler <|-- QuantityAndPriceHandler
+ValidationHandler <|-- ProductsExistHandler
+ValidationHandler <|-- SupplierRequiredHandler
+ValidationHandler <|-- CounterpartyRequiredHandler
+ValidationHandler <|-- ReasonRequiredHandler
+ValidationHandler <|-- SufficientStockHandler
+
+EventBus o-- Observer : observers
+Observer <|-- LowStockObserver
+Observer <|-- AuditLogObserver
+Observer <|-- SseBroadcastObserver
+LowStockObserver --> NotificationService
+NotificationService --> EventBus
+NotificationService --> NotificationRepository
+
+ReportService --> ValuationContext
+ValuationContext o-- ValuationStrategy
+ValuationStrategy <|-- PurchasePriceStrategy
+ValuationStrategy <|-- SalePriceStrategy
+ValuationStrategy <|-- WeightedAverageStrategy
+ReportService --> Database
+
+DocumentRenderer <|-- ReceiptInvoiceRenderer
+DocumentRenderer <|-- ShipmentInvoiceRenderer
+DocumentRenderer <|-- WriteOffActRenderer
+DocumentRenderer ..> PrintableDocumentBuilder : використовує
+PrintableDocumentBuilder ..> PrintableDocument : «create»
+
+ProductService --> ProductRepository
+ProductService --> CategoryService : категорія з довідника
+CategoryService --> EventBus
+ProductService --> EventBus
+PartnerService --> EventBus
+AuthService --> EventBus
+BaseRepository <|-- ProductRepository
+BaseRepository <|-- DocumentRepository
+BaseRepository <|-- MovementRepository
+BaseRepository <|-- NotificationRepository
+BaseRepository --> Database
+
+%% ===================== Кольори патернів =====================
+
+style AppConfig fill:#f8bbd9,stroke:#ad1457,color:#000
+style Database fill:#f8bbd9,stroke:#ad1457,color:#000
+style WarehouseFacade fill:#80deea,stroke:#00838f,color:#000
+style OperationFactory fill:#bcaaa4,stroke:#5d4037,color:#000
+style ReceiptOperation fill:#ffcc80,stroke:#e65100,color:#000
+style ShipmentOperation fill:#ffcc80,stroke:#e65100,color:#000
+style WriteOffOperation fill:#ffcc80,stroke:#e65100,color:#000
+style StockOperation fill:#fff59d,stroke:#f9a825,color:#000
+style DocumentRenderer fill:#fff59d,stroke:#f9a825,color:#000
+style ReceiptInvoiceRenderer fill:#fff59d,stroke:#f9a825,color:#000
+style ShipmentInvoiceRenderer fill:#fff59d,stroke:#f9a825,color:#000
+style WriteOffActRenderer fill:#fff59d,stroke:#f9a825,color:#000
+style ValidationHandler fill:#90caf9,stroke:#1565c0,color:#000
+style DocumentDateHandler fill:#90caf9,stroke:#1565c0,color:#000
+style LinesPresentHandler fill:#90caf9,stroke:#1565c0,color:#000
+style QuantityAndPriceHandler fill:#90caf9,stroke:#1565c0,color:#000
+style ProductsExistHandler fill:#90caf9,stroke:#1565c0,color:#000
+style SupplierRequiredHandler fill:#90caf9,stroke:#1565c0,color:#000
+style CounterpartyRequiredHandler fill:#90caf9,stroke:#1565c0,color:#000
+style ReasonRequiredHandler fill:#90caf9,stroke:#1565c0,color:#000
+style SufficientStockHandler fill:#90caf9,stroke:#1565c0,color:#000
+style EventBus fill:#a5d6a7,stroke:#2e7d32,color:#000
+style Observer fill:#a5d6a7,stroke:#2e7d32,color:#000
+style LowStockObserver fill:#a5d6a7,stroke:#2e7d32,color:#000
+style AuditLogObserver fill:#a5d6a7,stroke:#2e7d32,color:#000
+style SseBroadcastObserver fill:#a5d6a7,stroke:#2e7d32,color:#000
+style ValuationContext fill:#ce93d8,stroke:#6a1b9a,color:#000
+style ValuationStrategy fill:#ce93d8,stroke:#6a1b9a,color:#000
+style PurchasePriceStrategy fill:#ce93d8,stroke:#6a1b9a,color:#000
+style SalePriceStrategy fill:#ce93d8,stroke:#6a1b9a,color:#000
+style WeightedAverageStrategy fill:#ce93d8,stroke:#6a1b9a,color:#000
+style PrintableDocumentBuilder fill:#ffab91,stroke:#bf360c,color:#000
+style PrintableDocument fill:#ffab91,stroke:#bf360c,color:#000
+style ProductService fill:#eceff1,stroke:#607d8b,color:#000
+style PartnerService fill:#eceff1,stroke:#607d8b,color:#000
+style ReportService fill:#eceff1,stroke:#607d8b,color:#000
+style NotificationService fill:#eceff1,stroke:#607d8b,color:#000
+style AuthService fill:#eceff1,stroke:#607d8b,color:#000
+style BaseRepository fill:#eceff1,stroke:#607d8b,color:#000
+style ProductRepository fill:#eceff1,stroke:#607d8b,color:#000
+style DocumentRepository fill:#eceff1,stroke:#607d8b,color:#000
+style MovementRepository fill:#eceff1,stroke:#607d8b,color:#000
+style NotificationRepository fill:#eceff1,stroke:#607d8b,color:#000
